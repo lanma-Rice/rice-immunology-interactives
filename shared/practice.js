@@ -1,0 +1,26 @@
+'use strict';
+const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+function shuffled(a){let b=a.slice();for(let i=b.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}if(b.length>1&&b.every((x,i)=>x===a[i]))b.push(b.shift());return b}
+function button(text,fn,cls){const b=el('button',cls,text);b.type='button';b.addEventListener('click',fn);return b}
+const data=JSON.parse(document.getElementById('activity-data').textContent);
+data.forEach((q,qi)=>{
+const section=el('section');const h=el('h2',null,'Q'+(qi+1)+'. '+q.title);h.id='q'+qi;section.setAttribute('aria-labelledby',h.id);section.append(h);
+const help=el('p','help',q.type==='order'?'Arrange the steps in order. Drag a step or use the up and down buttons.':q.type==='sort'?'Choose a category for each item. You can also drag items into the category boxes.':'Choose the correct match for each item.');section.append(help);
+const area=el('div');const actions=el('div','actions');const feedback=el('div','feedback');feedback.hidden=true;feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');feedback.setAttribute('aria-atomic','true');section.append(area,actions,feedback);
+function clear(){feedback.hidden=true;feedback.replaceChildren()}
+function report(score,total,details){feedback.hidden=false;feedback.className='feedback '+(score===total?'good':'warn');feedback.replaceChildren(el('strong',null,score+' of '+total+' correct. '),document.createTextNode(score===total?q.feedback:details+' '+q.feedback))}
+let grade,reset;
+if(q.type==='order'){
+let values=shuffled(q.items);const list=el('ol','order');area.append(list);
+function render(focusIndex,dir){list.replaceChildren();values.forEach((v,i)=>{const li=el('li');li.draggable=true;li.append(el('span',null,(i+1)+'. '+v));const moves=el('div','moves');[-1,1].forEach(delta=>{const b=button(delta<0?'↑':'↓',()=>move(i,i+delta,delta),'move');b.setAttribute('aria-label','Move '+v+(delta<0?' up':' down'));b.disabled=i+delta<0||i+delta>=values.length;moves.append(b)});li.append(moves);li.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move'});li.addEventListener('dragover',e=>e.preventDefault());li.addEventListener('drop',e=>{e.preventDefault();const raw=e.dataTransfer.getData('text/plain');if(/^\d+$/.test(raw)){const from=Number(raw);if(from>=0&&from<values.length)move(from,i,0)}});list.append(li)});if(focusIndex!==undefined){const buttons=list.children[focusIndex]?.querySelectorAll('button');const target=buttons?.[dir<0?0:1];if(target&&!target.disabled)target.focus();else buttons?.[dir<0?1:0]?.focus()}}
+function move(from,to,dir){if(to<0||to>=values.length)return;const [v]=values.splice(from,1);values.splice(to,0,v);clear();render(to,dir)}
+grade=()=>{const score=values.filter((v,i)=>v===q.items[i]).length;report(score,q.items.length,'Correct sequence: '+q.items.join(' → ')+'.')};reset=()=>{values=shuffled(q.items);render();clear()};render();
+}else{
+const options=shuffled([...new Set(q.rows.map(r=>r[1]))]);const rows=el('div','rows');area.append(rows);let selects=[];const bins=el('div','bins');
+function updateBins(){if(q.type!=='sort')return;Array.from(bins.children).forEach((bin,i)=>{bin.replaceChildren(el('h3',null,options[i]));selects.forEach((s,k)=>{if(s.value===options[i])bin.append(el('p',null,s.dataset.prompt))})})}
+if(q.type==='sort'){options.forEach(opt=>{const bin=el('div','bin');bin.addEventListener('dragover',e=>e.preventDefault());bin.addEventListener('drop',e=>{e.preventDefault();const raw=e.dataTransfer.getData('text/plain');const prefix=qi+':';if(raw.startsWith(prefix)){const n=Number(raw.slice(prefix.length));if(selects[n]){selects[n].value=opt;clear();updateBins()}}});bins.append(bin)});area.append(bins)}
+function render(){rows.replaceChildren();selects=[];shuffled(q.rows).forEach(([prompt,answer],i)=>{const item=el('div','item');const label=el('label',null,prompt);const select=el('select');select.id='q'+qi+'-item'+i;label.htmlFor=select.id;select.dataset.answer=answer;select.dataset.prompt=prompt;const placeholder=el('option',null,'Choose an answer…');placeholder.value='';select.append(placeholder);options.forEach(opt=>{const o=el('option',null,opt);o.value=opt;select.append(o)});select.addEventListener('change',()=>{clear();updateBins()});selects.push(select);if(q.type==='sort'){item.draggable=true;item.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',qi+':'+i);e.dataTransfer.effectAllowed='move'})}item.append(label,select);rows.append(item)});updateBins()}
+grade=()=>{const score=selects.filter(s=>s.value===s.dataset.answer).length;const details=selects.filter(s=>s.value!==s.dataset.answer).map(s=>s.dataset.prompt+' → '+s.dataset.answer).join('; ');report(score,selects.length,details? 'Review: '+details+'.':'')};reset=()=>{render();clear()};render();
+}
+actions.append(button('Check answers',grade),button('Try again',reset,'secondary'));document.getElementById('activities').append(section);
+});
